@@ -1,6 +1,6 @@
 import os
 import requests
-from flask import Flask, render_template, request, send_file
+from flask import Flask, render_template, request, send_file, jsonify
 
 app = Flask(__name__)
 
@@ -12,20 +12,20 @@ def get_all_voices():
     response = requests.get(url, headers=headers)
     return response.json().get("voices", []) if response.status_code == 200 else []
 
-# Emotion settings with more variation
+# 🎭 Emotion settings
 emotion_settings = {
     "happy": {
-        "stability": 0.15,  # more expressive
+        "stability": 0.15,
         "similarity_boost": 0.95,
         "cue": "with an energetic, joyful, and excited tone"
     },
     "sad": {
-        "stability": 0.65,  # slower, more stable speech
+        "stability": 0.65,
         "similarity_boost": 0.7,
         "cue": "in a slow, heartfelt, and sorrowful voice"
     },
     "angry": {
-        "stability": 0.1,  # highly dynamic pitch
+        "stability": 0.1,
         "similarity_boost": 0.85,
         "cue": "with a sharp, intense, and frustrated tone"
     },
@@ -39,15 +39,16 @@ emotion_settings = {
 @app.route("/")
 def index():
     voices = get_all_voices()
-    return render_template("index.html", voices=voices)
+    # 👉 Pass voices to chat UI
+    return render_template("chat.html", voices=voices)
 
 @app.route("/speak", methods=["POST"])
 def speak():
     text = request.form["text"]
-    voice_id = request.form["voice"]
+    voice_id = request.form.get("voice", "ROMJ9yK1NAMuu1ggrjDW")  # default Rachel
     emotion = request.form.get("emotion", "neutral")
 
-    # Apply emotion settings
+    # 🎭 Apply emotion settings
     settings = emotion_settings.get(emotion, emotion_settings["neutral"])
     if settings["cue"]:
         text = f"{text} ({settings['cue']})"
@@ -58,9 +59,7 @@ def speak():
         "Content-Type": "application/json"
     }
     payload = {
-        "text": text, 
-
-        
+        "text": text,
         "model_id": "eleven_multilingual_v2",
         "voice_settings": {
             "stability": settings["stability"],
@@ -71,13 +70,13 @@ def speak():
     response = requests.post(tts_url, headers=headers, json=payload)
 
     if response.status_code != 200:
-        return f"Error from ElevenLabs: {response.text}", 500
+        return jsonify({"error": response.text}), 500
 
     os.makedirs("static", exist_ok=True)
     with open("static/output.mp3", "wb") as f:
         f.write(response.content)
 
-    return "", 204
+    return jsonify({"status": "ok"})
 
 @app.route("/play")
 def play():
